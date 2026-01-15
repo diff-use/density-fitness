@@ -1,0 +1,8 @@
+[submodule "extern/pybind11"]
+	path = extern/pybind11
+	url = ../../pybind/pybind11
+	branch = stable
+[submodule "extern/pybind11_json"]
+	path = extern/pybind11_json
+	url = ../../pybind/pybind11_json
+	branch = master

@@ -35,6 +35,7 @@
 
 #include <cif++/gzio.hpp>
 #include <mcfp/mcfp.hpp>
+//#include "pybind11_json/pybind11_json.hpp"
 #include <nlohmann/json.hpp>
 
 #include <pdb-redo/BondMap.hpp>
@@ -46,10 +47,61 @@
 
 #include "revision.hpp"
 
+//#include "pybind11/pybind11.h"
+
 namespace fs = std::filesystem;
+//namespace py = pybind11;
+namespace nl = nlohmann;
+//using namespace pybind11::literals;
 
 // --------------------------------------------------------------------
 
+void recalculate_or_load_map(
+	fs::path hklin,
+	std::string aniso_scaling,
+	float samplingRate,
+	bool electronScattering,
+	bool no_bulk,
+	bool recalc,
+	cif::mm::structure &structure,
+	pdb_redo::MapMaker<float> &mm)
+{
+	if (recalc)
+	{
+		auto aniso_type = pdb_redo::MapMaker<float>::as_None;
+		if (not aniso_scaling.empty())
+		{
+			if (aniso_scaling == "observed")
+				aniso_type = pdb_redo::MapMaker<float>::as_Observed;
+			else if (aniso_scaling == "calculated")
+				aniso_type = pdb_redo::MapMaker<float>::as_Calculated;
+		}
+
+		mm.calculate(
+			hklin, structure, no_bulk, aniso_type, samplingRate, electronScattering);
+	}
+	else
+		mm.loadMTZ(hklin, samplingRate);
+}
+
+void load_difference_maps(float &reshi, float &reslo, std::string fo_map_file, std::string df_map_file, cif::datablock &db, std::string entry_id, pdb_redo::MapMaker<float> &mm)
+{
+	using namespace cif::literals;
+
+	auto f = db["reflns"].find1("entry_id"_key == entry_id);
+
+	if (reshi == 0.0 & not f["d_resolution_high"].empty())
+		reshi = f["d_resolution_high"].as<float>();
+	if (reshi == 0.0)
+		throw std::runtime_error("missing high resolution");
+
+	if (reslo == 0.0 & not f["d_resolution_low"].empty())
+		reslo = f["d_resolution_low"].as<float>();
+	if (reslo == 0.0)
+		throw std::runtime_error("missing low resolution");
+
+	mm.loadMaps(df_map_file, fo_map_file, reshi, reslo);
+}
 int density_fitness_main(int argc, char *const argv[])
 {
 	// this kinda sucks...
@@ -141,40 +193,76 @@ int density_fitness_main(int argc, char *const argv[])
 		exit(1);
 	}
 
+	// having these as separate objects will make it easier to refactor the code below
+	// into a method we can export to Python.
+	bool quiet = config.has("quiet");
+	int verbose_count = config.count("verbose");
+	std::string compounds{}, ccd_dict{}, restraint_dict{}, mmcif_dict{}, aniso_scaling{};
+	float reshi{}, reslo{}, samplingRate{1.0};  // TODO could set defaults here?
+
+	// if we use difference maps these are required.
+	// TODO error handling if one is missing
+	std::string fo_map_file, df_map_file;
+	if (config.has("fomap"))
+		fo_map_file = config.get<std::string>("fomap");
+	if (config.has("dfmap"))
+		df_map_file = config.get<std::string>("dfmap");
+
+	// various accessory data
+	if (config.has("compounds"))
+		compounds = config.get<std::string>("compounds");
+	if (config.has("ccd-dict"))
+		ccd_dict = config.get<std::string>("ccd-dict");
+	if (config.has("restraint-dict"))
+		restraint_dict = config.get<std::string>("restraint-dict");
+	if (config.has("mmcif-dictionary"))
+		mmcif_dict = config.get<std::string>("mmcif-dictionary");
+	if (config.has("aniso-scaling"))
+		aniso_scaling = config.get<std::string>("aniso-scaling");
+
+	if (config.has("reshi"))
+		reshi = config.get<float>("reshi");
+	if (config.has("reslo"))
+		reslo = config.get<float>("reslo");
+	if (config.has("sampling-rate"))
+		samplingRate = config.get<float>("sampling-rate");
+
+	bool electronScattering = config.has("electron-scattering");
+	bool no_bulk = config.has("no-bulk");
+	bool recalc = config.has("recalc");
+
 	const std::set<std::string> kAnisoOptions{ "none", "calculated", "observed" };
-	if (config.has("aniso-scaling") and kAnisoOptions.count(config.get<std::string>("aniso-scaling")) == 0)
+	if (not aniso_scaling.empty() and not kAnisoOptions.contains(aniso_scaling))
 	{
 		std::cerr << "Invalid option for aniso-scaling, allowed values are none, observed and calculated" << std::endl;
 		exit(1);
 	}
 
-	if (config.has("quiet"))
-		cif::VERBOSE = -1;
-	else
-		cif::VERBOSE = config.count("verbose");
-
 	// Load extra CCD definitions, if any
-
-	if (config.has("compounds"))
-		cif::add_file_resource("components.cif", config.get<std::string>("compounds"));
+	if (not compounds.empty())
+		cif::add_file_resource("components.cif", compounds);
 
 	// Load dictionaries, if any
+	if (not ccd_dict.empty())
+		cif::compound_factory::instance().push_dictionary(ccd_dict);
 
-	if (config.has("ccd-dict"))
-		cif::compound_factory::instance().push_dictionary(config.get<std::string>("ccd-dict"));
-
-	if (config.has("restraint-dict"))
-		pdb_redo::CompoundFactory::instance().pushDictionary(config.get<std::string>("restraint-dict"));
+	if (not restraint_dict.empty())
+		pdb_redo::CompoundFactory::instance().pushDictionary(restraint_dict);
 
 	// And perhaps a private mmcif_pdbx dictionary
+	if (not mmcif_dict.empty())
+		cif::add_file_resource("mmcif_pdbx.dic", mmcif_dict);
 
-	if (config.has("mmcif-dictionary"))
-		cif::add_file_resource("mmcif_pdbx.dic", config.get<std::string>("mmcif-dictionary"));
+	if (quiet)
+		cif::VERBOSE = -1;
+	else
+		cif::VERBOSE = verbose_count;
 
 	cif::gzio::ifstream xyzinFile(xyzin);
 	if (not xyzinFile.is_open())
 		throw std::runtime_error("Could not open xyzin file");
 
+	// todo we should just pass around f and get db, entry_id, and structure as needed.
 	cif::file f = cif::pdb::read(xyzinFile);
 	auto &db = f.front();
 	auto entry_id = db["entry"].empty() ? db.name() : db["entry"].front().get<std::string>("id");
@@ -184,7 +272,6 @@ int density_fitness_main(int argc, char *const argv[])
 	if (f.empty())
 		throw std::runtime_error("Invalid or empty mmCIF file");
 
-	bool electronScattering = config.has("electron-scattering");
 	if (not electronScattering)
 	{
 		auto &exptl = f.front()["exptl"];
@@ -195,48 +282,11 @@ int density_fitness_main(int argc, char *const argv[])
 
 	if (not hklin.empty())
 	{
-		float samplingRate = config.get<float>("sampling-rate");
-
-		if (config.has("recalc"))
-		{
-			auto aniso = pdb_redo::MapMaker<float>::as_None;
-			if (config.has("aniso-scaling"))
-			{
-				if (config.get<std::string>("aniso-scaling") == "observed")
-					aniso = pdb_redo::MapMaker<float>::as_Observed;
-				else if (config.get<std::string>("aniso-scaling") == "calculated")
-					aniso = pdb_redo::MapMaker<float>::as_Calculated;
-			}
-
-			mm.calculate(
-				hklin, structure, config.has("no-bulk"), aniso, samplingRate, electronScattering);
-		}
-		else
-			mm.loadMTZ(hklin, samplingRate);
+		recalculate_or_load_map(hklin, aniso_scaling, samplingRate, electronScattering, no_bulk, recalc, structure, mm);
 	}
 	else
 	{
-		using namespace cif::literals;
-
-		float reshi;
-		float reslo;
-		auto f = db["reflns"].find1("entry_id"_key == entry_id);
-
-		if (config.has("reshi"))
-			reshi = config.get<float>("reshi");
-		else if (not f["d_resolution_high"].empty())
-			reshi = f["d_resolution_high"].as<float>();
-		else
-			throw std::runtime_error("missing high resolution");
-
-		if (config.has("reslo"))
-			reslo = config.get<float>("reslo");
-		else if (not f["d_resolution_low"].empty())
-			reslo = f["d_resolution_low"].as<float>();
-		else
-			throw std::runtime_error("missing low resolution");
-
-		mm.loadMaps(config.get<std::string>("dfmap"), config.get<std::string>("fomap"), reshi, reslo);
+		load_difference_maps(reshi, reslo, fo_map_file, df_map_file, db, entry_id, mm);
 	}
 
 	std::vector<pdb_redo::ResidueStatistics> r;

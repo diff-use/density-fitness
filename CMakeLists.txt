@@ -116,8 +116,20 @@ if(USE_RSRC)
 	mrc_write_header(${PROJECT_BINARY_DIR}/mrsrc.hpp)
 endif()
 
-# libraries
+# libraries: need to `brew install nlohmann-json eigen` Also need to install CCP4.
 find_package(nlohmann_json REQUIRED)
+
+# see https://pybind11.readthedocs.io/en/stable/compiling.html
+#add_subdirectory(extern/pybind11)  # looks for CMakeLists.txt
+#add_subdirectory(extern/pybind11_json)
+#include_directories(extern/pybind11/include)  # adds the actual include dirs for .h/.hpp
+#include_directories(extern/pybind11_json/include)
+
+#find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
+#include_directories(/usr/include/python3.12)  # need to figure out how to make this more general
+
+
+#pybind11_add_module(density_fitness src/density-fitness.cpp)
 
 find_or_fetch_package(mcfp VERSION 1.3.5 GIT_REPOSITORY https://github.com/mhekkel/libmcfp GIT_TAG b6c62a3)
 find_or_fetch_package(cifpp VERSION 9 GIT_REPOSITORY https://github.com/PDB-REDO/libcifpp.git GIT_TAG v9.0.5 VARIABLES "CIFPP_SHARE_DIR")
