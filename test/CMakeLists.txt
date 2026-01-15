@@ -4,7 +4,8 @@ find_or_fetch_package(Catch2 VERSION 3 GIT_REPOSITORY https://github.com/catchor
 
 add_executable(unit-test-density-fitness
 	${PROJECT_SOURCE_DIR}/test/unit-test-density-fitness.cpp
-	${PROJECT_SOURCE_DIR}/src/density-fitness.cpp)
+	${PROJECT_SOURCE_DIR}/src/density-fitness.cpp ${PROJECT_SOURCE_DIR}/src/density-methods.cpp
+)
 
 target_include_directories(unit-test-density-fitness PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_BINARY_DIR})
 

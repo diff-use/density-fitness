@@ -44,6 +44,7 @@
 #include <pdb-redo/Version.hpp>
 
 #include "density-fitness.hpp"
+#include "density-methods.h"
 
 #include "revision.hpp"
 
@@ -55,53 +56,6 @@ namespace nl = nlohmann;
 //using namespace pybind11::literals;
 
 // --------------------------------------------------------------------
-
-void recalculate_or_load_map(
-	fs::path hklin,
-	std::string aniso_scaling,
-	float samplingRate,
-	bool electronScattering,
-	bool no_bulk,
-	bool recalc,
-	cif::mm::structure &structure,
-	pdb_redo::MapMaker<float> &mm)
-{
-	if (recalc)
-	{
-		auto aniso_type = pdb_redo::MapMaker<float>::as_None;
-		if (not aniso_scaling.empty())
-		{
-			if (aniso_scaling == "observed")
-				aniso_type = pdb_redo::MapMaker<float>::as_Observed;
-			else if (aniso_scaling == "calculated")
-				aniso_type = pdb_redo::MapMaker<float>::as_Calculated;
-		}
-
-		mm.calculate(
-			hklin, structure, no_bulk, aniso_type, samplingRate, electronScattering);
-	}
-	else
-		mm.loadMTZ(hklin, samplingRate);
-}
-
-void load_difference_maps(float &reshi, float &reslo, std::string fo_map_file, std::string df_map_file, cif::datablock &db, std::string entry_id, pdb_redo::MapMaker<float> &mm)
-{
-	using namespace cif::literals;
-
-	auto f = db["reflns"].find1("entry_id"_key == entry_id);
-
-	if (reshi == 0.0 & not f["d_resolution_high"].empty())
-		reshi = f["d_resolution_high"].as<float>();
-	if (reshi == 0.0)
-		throw std::runtime_error("missing high resolution");
-
-	if (reslo == 0.0 & not f["d_resolution_low"].empty())
-		reslo = f["d_resolution_low"].as<float>();
-	if (reslo == 0.0)
-		throw std::runtime_error("missing low resolution");
-
-	mm.loadMaps(df_map_file, fo_map_file, reshi, reslo);
-}
 int density_fitness_main(int argc, char *const argv[])
 {
 	// this kinda sucks...
@@ -230,6 +184,8 @@ int density_fitness_main(int argc, char *const argv[])
 	bool electronScattering = config.has("electron-scattering");
 	bool no_bulk = config.has("no-bulk");
 	bool recalc = config.has("recalc");
+	bool no_edia = config.has("no-edia");
+	bool formatAsJSON = config.get<std::string>("output-format") == "json";
 
 	const std::set<std::string> kAnisoOptions{ "none", "calculated", "observed" };
 	if (not aniso_scaling.empty() and not kAnisoOptions.contains(aniso_scaling))
@@ -263,18 +219,16 @@ int density_fitness_main(int argc, char *const argv[])
 		throw std::runtime_error("Could not open xyzin file");
 
 	// todo we should just pass around f and get db, entry_id, and structure as needed.
-	cif::file f = cif::pdb::read(xyzinFile);
-	auto &db = f.front();
-	auto entry_id = db["entry"].empty() ? db.name() : db["entry"].front().get<std::string>("id");
+	cif::file structure_file = cif::pdb::read(xyzinFile);
 
-	cif::mm::structure structure(f, 1, cif::mm::structure_open_options{ .skip_hydrogen = true });
+	cif::mm::structure structure(structure_file, 1, cif::mm::structure_open_options{ .skip_hydrogen = true });
 
-	if (f.empty())
+	if (structure_file.empty())
 		throw std::runtime_error("Invalid or empty mmCIF file");
 
 	if (not electronScattering)
 	{
-		auto &exptl = f.front()["exptl"];
+		auto &exptl = structure_file.front()["exptl"];
 		electronScattering = not exptl.empty() and exptl.front()["method"] == "ELECTRON CRYSTALLOGRAPHY";
 	}
 
@@ -286,12 +240,13 @@ int density_fitness_main(int argc, char *const argv[])
 	}
 	else
 	{
-		load_difference_maps(reshi, reslo, fo_map_file, df_map_file, db, entry_id, mm);
+		load_difference_maps(reshi, reslo, fo_map_file, df_map_file, structure_file, mm);
 	}
 
 	std::vector<pdb_redo::ResidueStatistics> r;
 
-	if (config.has("no-edia"))
+
+	if (no_edia)
 	{
 		pdb_redo::StatsCollector collector(mm, structure, electronScattering);
 		r = collector.collect();
@@ -301,8 +256,6 @@ int density_fitness_main(int argc, char *const argv[])
 		pdb_redo::EDIAStatsCollector collector(mm, structure, electronScattering);
 		r = collector.collect();
 	}
-
-	bool formatAsJSON = config.get<std::string>("output-format") == "json";
 
 	std::unique_ptr<std::ostream> outFile;
 	std::streambuf *out_buffer;
@@ -326,25 +279,7 @@ int density_fitness_main(int argc, char *const argv[])
 
 		object stats;
 
-		for (auto i : r)
-		{
-			auto &res = structure.get_residue(i.asymID, i.seqID, i.authSeqID);
-
-			stats.emplace_back(object{
-				{ "asymID", i.asymID },
-				{ "seqID", i.seqID },
-				{ "compID", i.compID },
-				{ "pdb", { { "strandID", res.get_pdb_strand_id() },
-							 { "seqNum", i.authSeqID.empty() ? 0 : stoi(i.authSeqID) },
-							 { "compID", i.compID },
-							 { "insCode", res.get_pdb_ins_code() } } },
-				{ "RSR", i.RSR },
-				{ "SRSR", i.SRSR },
-				{ "RSCCS", i.RSCCS },
-				{ "NGRID", i.ngrid },
-				{ "EDIAm", i.EDIAm },
-				{ "OPIA", i.OPIA } });
-		}
+		create_residue_stats(structure, r, stats);
 
 		out << stats << std::endl;
 	}

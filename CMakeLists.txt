@@ -135,6 +135,11 @@ find_or_fetch_package(mcfp VERSION 1.3.5 GIT_REPOSITORY https://github.com/mhekk
 find_or_fetch_package(cifpp VERSION 9 GIT_REPOSITORY https://github.com/PDB-REDO/libcifpp.git GIT_TAG v9.0.5 VARIABLES "CIFPP_SHARE_DIR")
 find_or_fetch_package(pdb-redo VERSION 3.3.1 GIT_REPOSITORY https://github.com/PDB-REDO/libpdb-redo.git GIT_TAG v3.3.1)
 
+add_library(density-methods
+		${PROJECT_SOURCE_DIR}/src/density-methods.cpp
+		${PROJECT_SOURCE_DIR}/src/density-methods.h
+)
+
 add_executable(density-fitness
 	${PROJECT_SOURCE_DIR}/src/density-fitness.cpp
 	${PROJECT_SOURCE_DIR}/src/main.cpp)
@@ -143,8 +148,10 @@ if(USE_RSRC)
 	mrc_target_resources(density-fitness ${CIFPP_SHARE_DIR}/mmcif_pdbx.dic ${CIFPP_SHARE_DIR}/mmcif_ddl.dic)
 endif()
 
-target_include_directories(density-fitness PRIVATE pdb-redo::pdb-redo ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR})
-target_link_libraries(density-fitness PRIVATE pdb-redo::pdb-redo mcfp::mcfp nlohmann_json::nlohmann_json)
+target_include_directories(density-fitness PRIVATE
+		${PROJECT_SOURCE_DIR}/src pdb-redo::pdb-redo ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR})
+target_link_libraries(density-methods PRIVATE pdb-redo::pdb-redo mcfp::mcfp nlohmann_json::nlohmann_json)
+target_link_libraries(density-fitness PRIVATE density-methods pdb-redo::pdb-redo mcfp::mcfp nlohmann_json::nlohmann_json)
 
 install(TARGETS ${PROJECT_NAME}
 	RUNTIME DESTINATION ${BIN_INSTALL_DIR}
