@@ -1,0 +1,64 @@
+//
+// Created by Marcus Collins on 1/15/26.
+//
+
+
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+
+#include <cif++/gzio.hpp>
+//#include "pybind11_json/pybind11_json.hpp"
+#include <nlohmann/json.hpp>
+
+#include <pdb-redo/BondMap.hpp>
+#include <pdb-redo/Compound.hpp>
+#include <pdb-redo/Statistics.hpp>
+#include <pdb-redo/Version.hpp>
+
+#include "density-methods.h"
+
+#include "revision.hpp"
+
+#include "pybind11/pybind11.h"
+
+namespace fs = std::filesystem;
+namespace py = pybind11;
+namespace nl = nlohmann;
+using namespace pybind11::literals;
+
+
+void compute_stats_from_difference_maps(
+	std::string const &structure_file_path,
+	std::string const &difference_map_file_path,
+	std::string const &fo_map_file_path,
+	std::string const &output_file_path,
+	float reshi,
+	float reslo)
+{
+	cif::gzio::ifstream xyzinFile(structure_file_path);
+	if (not xyzinFile.is_open())
+		throw std::runtime_error("Could not open xyzin file");
+
+	cif::file structure_file = cif::pdb::read(xyzinFile);
+	cif::mm::structure structure(structure_file, 1, cif::mm::structure_open_options{ .skip_hydrogen = true });
+
+	pdb_redo::MapMaker<float> mm;
+
+	load_difference_maps(reshi, reslo, fo_map_file_path, difference_map_file_path, structure_file, mm);
+
+	pdb_redo::EDIAStatsCollector collector(mm, structure, false);
+	std::vector<pdb_redo::ResidueStatistics> r = collector.collect();
+
+	nl::json stats;
+	create_residue_stats(structure, r, stats);
+
+	std::ofstream outFile(output_file_path);
+	outFile << stats << std::endl;
+}
+
+PYBIND11_MODULE(py_density_fitness, m)
+{
+	m.doc() = "Density fitness module for computing statistics about electron density support for structures";
+	m.def("compute_stats_from_difference_maps", &compute_stats_from_difference_maps, "Compute statistics from CCP4 difference maps");
+}

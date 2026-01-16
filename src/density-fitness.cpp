@@ -218,7 +218,6 @@ int density_fitness_main(int argc, char *const argv[])
 	if (not xyzinFile.is_open())
 		throw std::runtime_error("Could not open xyzin file");
 
-	// todo we should just pass around f and get db, entry_id, and structure as needed.
 	cif::file structure_file = cif::pdb::read(xyzinFile);
 
 	cif::mm::structure structure(structure_file, 1, cif::mm::structure_open_options{ .skip_hydrogen = true });

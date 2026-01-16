@@ -3,25 +3,21 @@ density-fitness
 
 [![github CI](https://github.com/PDB-REDO/density-fitness/actions/workflows/cmake-multi-platform.yml/badge.svg)](https://github.com/PDB-REDO/density-fitness/actions)
 
-This is the repository for density-fitness, an application to calculate density statisctics. This program is part of the [PDB-REDO](https://pdb.redo.eu/) suite
-of programs.
+This is the repository for density-fitness, an application to calculate density statisctics. 
+The original program is part of the [PDB-REDO](https://pdb.redo.eu/) suite of programs.
+
+This version has additional experimental python bindings.
 
 Installation
 ------------
-
-The easiest way to install density-fitness is by installing [CCP4](https://www.ccp4.ac.uk/download/index.php)
-
-It is possible to install density-fitness on Linux without having CCP4. In that case you will have install some dependencies first. On Debian this boils down to:
+You will have install some dependencies first. On Ubuntu this boils down to:
 
 ```console
-sudo apt-get update && sudo apt-get install libcatch2-dev nlohmann-json3-dev libeigen3-dev libccp4-dev libclipper-dev libgsl-dev
+sudo apt-get update
+sudo apt-get install catch2 nlohmann-json3-dev libeigen3-dev libccp4-dev libclipper-dev \
+  libgsl-dev libpython3-dev python3-dev python3-pybind11
 ```
-
-And on Ubuntu, slightly different:
-
-```console
-sudo apt-get update && sudo apt-get install catch2 nlohmann-json3-dev libeigen3-dev libccp4-dev libclipper-dev libgsl-dev
-```
+Debian will be similar, with slightly different names in some cases.
 
 After that, building and installing should be as simple as:
 
@@ -33,9 +29,22 @@ cmake --build build
 sudo cmake --install build
 ```
 
+This will generate the `density-fitness` executable in `/usr/local/bin/` and 
+a Python .so library like `/usr/local/lib/py_density_fitness.cpython-312-x86_64-linux-gnu.so`
+that you can copy to your Python's site-packages directory.
+
 Please note that density-fitness built this way still requires a CCD components.cif file. This file should be located in '/usr/share/libcifpp/' or '/var/cache/libcifpp/'. You can of course also provide your own version of this file using the command line argumentsn (See [options](#options) below).
 
+You will probably want to run
+```console
+sudo curl -o /var/cache/libcifpp/components.cif https://files.wwpdb.org/pub/pdb/data/monomers/components.cif
+sudo curl -o /var/cache/libcifpp/mmcif_pdbx.dic https://mmcif.wwpdb.org/dictionaries/ascii/mmcif_pdbx_v50.dic
+sudo curl -o /var/cache/libcifpp/mmcif_ma.dic https://mmcif.wwpdb.org/dictionaries/ascii/mmcif_ma.dic
+```
+to ensure you have all the correct dictionary files.
+
 If you want to install the classic way, you have to install all dependencies first. See the documentation for [`libpdb-redo`](https://github.com/PDB-REDO/libpdb-redo) on installing all prerequisites.
+
 
 Usage
 -----
@@ -54,10 +63,16 @@ density-fitness [OPTION] --hklin=<mtz-file> --xyzin=<coordinates-file[--output=<
 density-fitness [OPTION] --fomap=<fo-map-file> --dfmap=<df-map-file> --reslo=<low-resolution> --reshi=<high-resolution> --xyzin=<input [--output=<output>]
 ```
 
+# Python Synopsis
+
+
 # Description
 
 The program density-fitness calculates electron density metrics,
 for main- (includes Cβ atom) and side-chain atoms of individual residues.
+
+There are also experimental python bindings for some of the capabilities of the 
+full density-fitness program. 
 
 For this calculation, the program uses the structure model in either PDB
 or mmCIF format and the electron density from the 2mFo-DFc and mFo-DFc maps.
@@ -162,7 +177,8 @@ References:
 # Author
 
 Written by Maarten L. Hekkelman &lt;[maarten@hekkelman.com](mailto:maarten@hekkelman.com)&gt;
+Python bindings by Marcus D. Collins &lt;[marcus.collins@astera.org](mailto:marcus.collins@astera.org)&gt;
 
 # Reporting Bugs
 
-Report bugs at <https://github.com/PDB-REDO/density-fitness/issues>
+Contact Marcus Collins at the address above.
