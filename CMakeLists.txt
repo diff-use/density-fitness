@@ -125,9 +125,9 @@ find_package(nlohmann_json REQUIRED)
 #set(PYBIND11_FINDPYTHON ON)
 find_package(pybind11 CONFIG REQUIRED)
 #add_subdirectory(extern/pybind11)  # looks for CMakeLists.txt
-#add_subdirectory(extern/pybind11_json)
+add_subdirectory(extern/pybind11_json)
 #include_directories(extern/pybind11/include)  # adds the actual include dirs for .h/.hpp
-#include_directories(extern/pybind11_json/include)
+include_directories(extern/pybind11_json/include)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Module)
 #include_directories(/usr/include/python3.12)  # need to figure out how to make this more general
