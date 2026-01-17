@@ -81,6 +81,27 @@ PYBIND11_MODULE(py_density_fitness, m)
 {
 	m.doc() = "Density fitness module for computing statistics about electron density support for structures";
 	m.def("output_stats_from_difference_maps", &output_stats_from_difference_maps, "Output statistics from CCP4 difference maps");
-	m.def("compute_stats_from_difference_maps", &compute_stats_from_difference_maps,
-		"Return a list of dictionaries containing statistics from CCP4 difference maps");
+	m.def("compute_stats_from_difference_maps",
+		&compute_stats_from_difference_maps,
+		R"pbdoc(Return a list of dictionaries containing statistics from CCP4 difference maps
+        Parameters
+        ----------
+        structure_file_path: str
+            path to the .cif or .pdb file containing coordinates to use for the calculations.
+        difference_map_file_path: str
+            path to a CCP4 2Fo-Fc map file.
+        fo_map_file_path: str
+			path to a CCP4 Fo-Fc map file.
+		reshi: float
+            The high resolution limit. If set to 0.0, will attempt to find limit from the map files
+        reslo: float
+            The low resolution limit. If set to 0.0, will attempt to find limit from the map files
+
+        Returns
+        -------
+        list[dict[str, Any]]
+            Various statistics for each residue in the .cif file.)pbdoc",
+	    py::arg("structure_file_path"), py::arg("difference_map_file_path"),
+		py::arg("fo_map_file_path"), py::arg("reshi"), py::arg("reslo")
+	);
 }

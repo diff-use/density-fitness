@@ -122,15 +122,11 @@ endif()
 find_package(nlohmann_json REQUIRED)
 
 # see https://pybind11.readthedocs.io/en/stable/compiling.html
-#set(PYBIND11_FINDPYTHON ON)
 find_package(pybind11 CONFIG REQUIRED)
-#add_subdirectory(extern/pybind11)  # looks for CMakeLists.txt
 add_subdirectory(extern/pybind11_json)
-#include_directories(extern/pybind11/include)  # adds the actual include dirs for .h/.hpp
 include_directories(extern/pybind11_json/include)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Module)
-#include_directories(/usr/include/python3.12)  # need to figure out how to make this more general
 
 
 pybind11_add_module(py_density_fitness src/python-bindings.cpp
@@ -142,8 +138,6 @@ install(TARGETS py_density_fitness DESTINATION lib)
 find_or_fetch_package(mcfp VERSION 1.3.5 GIT_REPOSITORY https://github.com/mhekkel/libmcfp GIT_TAG b6c62a3)
 find_or_fetch_package(cifpp VERSION 9 GIT_REPOSITORY https://github.com/PDB-REDO/libcifpp.git GIT_TAG v9.0.5 VARIABLES "CIFPP_SHARE_DIR")
 find_or_fetch_package(pdb-redo VERSION 3.3.1 GIT_REPOSITORY https://github.com/PDB-REDO/libpdb-redo.git GIT_TAG v3.3.1)
-
-# explicitly compile this so we get a dynamic library
 
 add_library(density-methods
 		${PROJECT_SOURCE_DIR}/src/density-methods.cpp
@@ -160,12 +154,12 @@ if(USE_RSRC)
 endif()
 
 target_include_directories(density-fitness PRIVATE
-		${PROJECT_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR})  # chatgpt said to remove pdb-redo::pdb-redo
+		${PROJECT_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR})
 target_include_directories(density-methods PUBLIC ${PROJECT_SOURCE_DIR}/src)
 # TODO clean up which dependencies are needed with each target.
 target_link_libraries(density-methods PUBLIC pdb-redo::pdb-redo cifpp nlohmann_json::nlohmann_json)
 target_link_libraries(py_density_fitness PRIVATE density-methods cifpp Python3::Module)
-target_link_libraries(density-fitness PRIVATE density-methods cifpp pdb-redo::pdb-redo mcfp::mcfp nlohmann_json::nlohmann_json)
+target_link_libraries(density-fitness PRIVATE density-methods mcfp::mcfp)
 
 
 install(TARGETS ${PROJECT_NAME}
